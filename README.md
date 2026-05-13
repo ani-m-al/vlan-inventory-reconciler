@@ -192,4 +192,3 @@ En FortiGate y Palo Alto, si una IP coincide con objetos generales como `all`,
 =======
 # vlan-inventory-reconciler
 Automates VLAN IP reconciliation across vCenter, firewalls, IPAM, ping status, and backup inventory, generating an Excel review matrix with suggested cleanup and naming actions.
->>>>>>> b55b6bd5fb8e487497b92957c078de463f3fd1e6

@@ -1,4 +1,4 @@
-<<<<<<< HEAD
+
 # Inventario VLAN: vCenter, FortiGate, Palo Alto, IPAM y respaldos
 
 Genera una matriz Excel de revision para una VLAN. El script es de solo lectura:

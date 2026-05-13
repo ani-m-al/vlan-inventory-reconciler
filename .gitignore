@@ -1,0 +1,8 @@
+.cache/
+*.xls
+*.xlsx
+*.xlsm
+*.csv
+Reporte-*.xlsx
+test-*.csv
+*.log

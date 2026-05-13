@@ -24,6 +24,9 @@ param(
     [string] $OutputPath = ".\Reporte-VLAN.xlsx",
 
     [Parameter(Mandatory = $false)]
+    [string] $IpmanOutputPath = ".\IPMAN-actualizado.xls",
+
+    [Parameter(Mandatory = $false)]
     [string] $VCenterA = "",
 
     [Parameter(Mandatory = $false)]
@@ -542,7 +545,10 @@ function Get-PrioritizedVCenterObjects {
 function Import-IpmanWorkbook {
     param(
         [Parameter(Mandatory = $true)]
-        [string] $Path
+        [string] $Path,
+
+        [Parameter(Mandatory = $false)]
+        $MetadataIndex
     )
 
     if (-not (Test-Path -LiteralPath $Path)) {
@@ -619,6 +625,29 @@ function Import-IpmanWorkbook {
 
                 if (-not [string]::IsNullOrWhiteSpace($info)) {
                     $result[$ip] = $info
+                    if ($null -ne $MetadataIndex) {
+                        $nameColumn = $null
+                        if ($null -ne $ipmanColumn -and -not [string]::IsNullOrWhiteSpace([string] $sheet.Cells.Item($row, $ipmanColumn).Text)) {
+                            $nameColumn = $ipmanColumn
+                        }
+                        else {
+                            for ($column = 1; $column -le $columnCount; $column++) {
+                                $candidate = [string] $sheet.Cells.Item($row, $column).Text
+                                if ($candidate -eq $info) {
+                                    $nameColumn = $column
+                                    break
+                                }
+                            }
+                        }
+
+                        if ($null -ne $nameColumn) {
+                            $MetadataIndex[$ip] = [pscustomobject]@{
+                                Row = $row
+                                Column = $nameColumn
+                                CurrentName = $info
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -638,6 +667,23 @@ function Import-IpmanWorkbook {
                 }
                 if ($null -ne $rowIp -and -not [string]::IsNullOrWhiteSpace($rowInfo)) {
                     $result[$rowIp] = $rowInfo
+                    if ($null -ne $MetadataIndex) {
+                        $nameColumn = $null
+                        for ($column = 1; $column -le $columnCount; $column++) {
+                            if ([string] $sheet.Cells.Item($row, $column).Text -eq $rowInfo) {
+                                $nameColumn = $column
+                                break
+                            }
+                        }
+
+                        if ($null -ne $nameColumn) {
+                            $MetadataIndex[$rowIp] = [pscustomobject]@{
+                                Row = $row
+                                Column = $nameColumn
+                                CurrentName = $rowInfo
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -1971,6 +2017,94 @@ function Export-MatrixToExcel {
     }
 }
 
+function Export-UpdatedIpmanWorkbook {
+    param(
+        [Parameter(Mandatory = $true)]
+        [string] $SourcePath,
+
+        [Parameter(Mandatory = $true)]
+        [string] $OutputPath,
+
+        [Parameter(Mandatory = $true)]
+        $MetadataIndex,
+
+        [Parameter(Mandatory = $true)]
+        [object[]] $Rows
+    )
+
+    if (-not (Test-Path -LiteralPath $SourcePath)) {
+        Write-Warning "No se genero IPMAN actualizado porque no existe el archivo fuente: $SourcePath"
+        return $null
+    }
+
+    if ($null -eq $MetadataIndex -or $MetadataIndex.Count -eq 0) {
+        Write-Warning "No se genero IPMAN actualizado porque no se detectaron celdas editables en el IPMAN fuente."
+        return $null
+    }
+
+    $output = Get-AvailableOutputPath -Path $OutputPath
+    $excel = $null
+    $workbook = $null
+    $changes = 0
+
+    try {
+        $excel = New-Object -ComObject Excel.Application
+        $excel.Visible = $false
+        $excel.DisplayAlerts = $false
+        $workbook = $excel.Workbooks.Open((Resolve-Path -LiteralPath $SourcePath).Path)
+        $sheet = $workbook.Worksheets.Item(1)
+
+        foreach ($row in $Rows) {
+            $ip = [string] $row.IP
+            if ([string]::IsNullOrWhiteSpace($ip) -or -not $MetadataIndex.ContainsKey($ip)) {
+                continue
+            }
+
+            $currentName = [string] $row."IPMAN Actual"
+            $expectedName = [string] $row."IPMAN Esperado"
+            if ($currentName -in @("-", "NO EXISTE", "PENDIENTE ERROR")) {
+                continue
+            }
+
+            $location = $MetadataIndex[$ip]
+            $shouldClearIpman = ([string] $row."Despues FP" -eq "ELIMINAR") -or ([string] $row."Despues FDC" -eq "ELIMINAR")
+            if ($shouldClearIpman) {
+                $sheet.Cells.Item($location.Row, $location.Column).ClearContents() | Out-Null
+                $changes++
+                continue
+            }
+
+            if ([string]::IsNullOrWhiteSpace($expectedName) -or $expectedName -in @("-", "NO EXISTE", "PENDIENTE ERROR")) {
+                continue
+            }
+            if ($currentName -eq $expectedName) {
+                continue
+            }
+
+            $sheet.Cells.Item($location.Row, $location.Column).Value2 = $expectedName
+            $changes++
+        }
+
+        $extension = [System.IO.Path]::GetExtension($output).ToLowerInvariant()
+        $fileFormat = if ($extension -eq ".xls") { 56 } else { 51 }
+        $workbook.SaveAs($output, $fileFormat)
+    }
+    finally {
+        if ($null -ne $workbook) {
+            $workbook.Close($false) | Out-Null
+        }
+        if ($null -ne $excel) {
+            $excel.Quit() | Out-Null
+            [Runtime.InteropServices.Marshal]::ReleaseComObject($excel) | Out-Null
+        }
+    }
+
+    [pscustomobject]@{
+        Path = $output
+        Changes = $changes
+    }
+}
+
 Enable-UntrustedCertificateMode
 
 $ipAddresses = @(Get-Ipv4NetworkRange -NetworkCidr $Cidr)
@@ -1981,8 +2115,9 @@ if ([string]::IsNullOrWhiteSpace($PingCachePath)) {
 }
 
 Write-Host "Leyendo IPMAN/IPAM desde $IpmanPath"
+$ipmanMetadataIndex = @{}
 try {
-    $ipmanIndex = if ($SkipIpman) { @{} } else { Import-IpmanWorkbook -Path $IpmanPath }
+    $ipmanIndex = if ($SkipIpman) { @{} } else { Import-IpmanWorkbook -Path $IpmanPath -MetadataIndex $ipmanMetadataIndex }
 }
 catch {
     if ($StopOnSourceError) {
@@ -2055,3 +2190,19 @@ $resolvedOutput = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathF
 $actualOutput = Export-MatrixToExcel -Rows $rows -Path $resolvedOutput
 
 Write-Host "Reporte generado: $actualOutput"
+
+if (-not $SkipIpman -and -not [string]::IsNullOrWhiteSpace($IpmanOutputPath)) {
+    Write-Host "Generando IPMAN actualizado"
+    try {
+        $ipmanUpdate = Export-UpdatedIpmanWorkbook -SourcePath $IpmanPath -OutputPath $IpmanOutputPath -MetadataIndex $ipmanMetadataIndex -Rows $rows
+        if ($null -ne $ipmanUpdate) {
+            Write-Host "IPMAN actualizado generado: $($ipmanUpdate.Path) ($($ipmanUpdate.Changes) cambios)"
+        }
+    }
+    catch {
+        if ($StopOnSourceError) {
+            throw
+        }
+        Write-Warning "No se pudo generar IPMAN actualizado: $($_.Exception.Message)"
+    }
+}

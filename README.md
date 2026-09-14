@@ -2,7 +2,7 @@
 
 # VLAN Inventory Reconciler
 
-**Reconciliación de inventario IP entre vCenter, firewalls, IPAM, conectividad y respaldos.**
+**Cross-system inventory reconciliation for VLAN addresses across vCenter, firewalls, IPAM, connectivity checks, and backup records.**
 
 [![PowerShell 5.1](https://img.shields.io/badge/PowerShell-5.1%2B-5391FE?logo=powershell&logoColor=white)](./Invoke-VlanInventory.ps1)
 [![PowerShell validation](https://github.com/ani-m-al/vlan-inventory-reconciler/actions/workflows/validate-powershell.yml/badge.svg)](https://github.com/ani-m-al/vlan-inventory-reconciler/actions/workflows/validate-powershell.yml)
@@ -11,57 +11,57 @@
 
 </div>
 
-`VLAN Inventory Reconciler` inspecciona una red IPv4, cruza la información disponible en varias plataformas y genera una matriz Excel lista para revisión operativa. El script consulta la infraestructura en modo de solo lectura: no crea, modifica ni elimina objetos remotos.
+`VLAN Inventory Reconciler` inspects an IPv4 network, correlates information from multiple infrastructure platforms, and produces an Excel matrix for operational review. All remote infrastructure queries are read-only: the script does not create, modify, rename, or delete remote objects.
 
-## Vista general
+## Overview
 
-| Aspecto | Detalle |
+| Category | Details |
 |---|---|
-| Fuentes | Ping, vCenter A/B, FortiGate, Palo Alto, IPAM/IPMAN y matriz de respaldos |
-| Entrada principal | Red IPv4 en formato CIDR, por ejemplo `192.0.2.0/24` |
-| Salidas | Matriz de reconciliación y copia de IPAM/IPMAN con propuestas de nombre |
-| Plataforma | Windows PowerShell 5.1 o superior |
-| Seguridad | Credenciales solicitadas de forma interactiva y consultas remotas de solo lectura |
+| Data sources | Ping, one or two vCenter instances, FortiGate, Palo Alto, IPAM/IPMAN, and backup inventory |
+| Primary input | An IPv4 network in CIDR notation, such as `192.0.2.0/24` |
+| Outputs | A reconciliation matrix and an updated copy of the IPAM/IPMAN workbook containing naming suggestions |
+| Runtime | Windows PowerShell 5.1 or later |
+| Security model | Interactive credentials and read-only remote queries |
 
-## Qué resuelve
+## What It Does
 
-- Construye todas las direcciones de una VLAN a partir de su CIDR.
-- Comprueba conectividad y reutiliza una caché de ping por VLAN.
-- Localiza máquinas virtuales en uno o dos vCenter mediante REST o PowerCLI.
-- Busca objetos de dirección que cubran cada IP en FortiGate y Palo Alto.
-- Contrasta la ocupación con un libro IPAM/IPMAN y una matriz de respaldos.
-- Propone nombres consistentes sin aplicar cambios sobre la infraestructura.
-- Mantiene resultados parciales cuando una fuente falla y señala claramente el error.
-- Genera un Excel con filtros, paneles congelados y una leyenda visual.
+- Expands a VLAN CIDR into its complete set of IPv4 addresses.
+- Checks host connectivity and reuses a per-VLAN ping cache.
+- Finds virtual machines in one or two vCenter instances through REST or PowerCLI.
+- Identifies FortiGate and Palo Alto address objects that contain each IP.
+- Correlates live infrastructure with an IPAM/IPMAN workbook and backup inventory.
+- Suggests consistent object names without applying infrastructure changes.
+- Preserves partial results when one source fails and clearly marks the affected data.
+- Generates an Excel workbook with filters, frozen panes, and a color-coded legend.
 
-## Flujo de datos
+## Data Flow
 
 ```mermaid
 flowchart LR
-    CIDR["VLAN / CIDR"] --> CORE["Motor de reconciliación"]
+    CIDR["VLAN / CIDR"] --> CORE["Reconciliation engine"]
     PING["Ping"] --> CORE
     VC["vCenter A / B"] --> CORE
     FG["FortiGate"] --> CORE
     PA["Palo Alto"] --> CORE
     IPAM["IPAM / IPMAN"] --> CORE
-    BKP["Respaldos"] --> CORE
-    CORE --> REPORT["Matriz Excel de revisión"]
-    CORE --> UPDATE["Copia IPAM con propuestas"]
+    BKP["Backup inventory"] --> CORE
+    CORE --> REPORT["Excel review matrix"]
+    CORE --> UPDATE["IPAM copy with suggestions"]
 ```
 
-## Requisitos
+## Requirements
 
-- Windows PowerShell 5.1 o una versión posterior compatible.
-- Microsoft Excel instalado. El script usa automatización COM para leer `.xls` heredados y generar el `.xlsx` final.
-- Acceso de red a las fuentes que se quieran consultar.
-- Credenciales de solo lectura para vCenter.
-- API token de solo lectura o credenciales web para FortiGate.
-- API key de solo lectura o credenciales para generar una clave temporal en Palo Alto.
-- VMware PowerCLI solamente si se selecciona `-VCenterMethod PowerCLI`; el modo predeterminado usa REST.
+- Windows PowerShell 5.1 or a later compatible version.
+- Microsoft Excel. The script uses COM automation to read legacy `.xls` files and generate the final `.xlsx` report.
+- Network access to every enabled infrastructure source.
+- Read-only credentials for vCenter.
+- A read-only API token or web credentials for FortiGate.
+- A read-only API key, or credentials used to generate an API key, for Palo Alto.
+- VMware PowerCLI only when using `-VCenterMethod PowerCLI`; REST is the default mode.
 
-### PowerCLI opcional
+### Optional PowerCLI Setup
 
-El modo predeterminado de vCenter usa REST. Para seleccionar `-VCenterMethod PowerCLI`, instala previamente el módulo:
+The default vCenter integration uses REST. Install VMware PowerCLI before selecting `-VCenterMethod PowerCLI`:
 
 ```powershell
 Set-ExecutionPolicy -Scope CurrentUser RemoteSigned -Force
@@ -72,27 +72,27 @@ Set-PowerCLIConfiguration -Scope User -ParticipateInCEIP $false -Confirm:$false
 Set-PowerCLIConfiguration -Scope User -InvalidCertificateAction Ignore -Confirm:$false
 ```
 
-## Inicio rápido
+## Quick Start
 
-1. Clona el repositorio y entra en su directorio:
+1. Clone the repository and enter its directory:
 
    ```powershell
    git clone https://github.com/ani-m-al/vlan-inventory-reconciler.git
    Set-Location .\vlan-inventory-reconciler
    ```
 
-2. Ejecuta una consulta con valores propios:
+2. Run a reconciliation using your own infrastructure values:
 
    ```powershell
-   New-Item -ItemType Directory -Path .\salidas -Force | Out-Null
+   New-Item -ItemType Directory -Path .\output -Force | Out-Null
 
    .\Invoke-VlanInventory.ps1 `
      -Cidr "192.0.2.0/24" `
      -NamePrefix "DMZ" `
-     -IpmanPath "C:\datos\ipam.xlsx" `
-     -BackupPath "C:\datos\ServidoresRespaldos.xlsx" `
-     -OutputPath ".\salidas\Reporte-VLAN.xlsx" `
-     -IpmanOutputPath ".\salidas\IPMAN-actualizado.xls" `
+     -IpmanPath "C:\data\ipam.xlsx" `
+     -BackupPath "C:\data\ServerBackups.xlsx" `
+     -OutputPath ".\output\VLAN-Report.xlsx" `
+     -IpmanOutputPath ".\output\IPMAN-updated.xls" `
      -VCenterA "vcenter-a.example.local" `
      -VCenterB "vcenter-b.example.local" `
      -FortiGateBaseUri "https://fortigate.example.local:8443" `
@@ -100,61 +100,61 @@ Set-PowerCLIConfiguration -Scope User -InvalidCertificateAction Ignore -Confirm:
      -AllowUntrustedCert
    ```
 
-3. Ingresa las credenciales cuando PowerShell las solicite. Los tokens y contraseñas no deben escribirse en el comando ni guardarse en el repositorio.
+3. Enter credentials when PowerShell prompts for them. Tokens and passwords should never be included in the command or stored in the repository.
 
 > [!IMPORTANT]
-> Usa cuentas y tokens con el mínimo privilegio necesario. `-AllowUntrustedCert` debe reservarse para redes internas controladas; en producción es preferible instalar certificados válidos y acceder por FQDN.
+> Use accounts and tokens with the minimum required privileges. Reserve `-AllowUntrustedCert` for controlled internal environments; valid certificates and FQDN-based access are preferable for production systems.
 
-## Parámetros principales
+## Main Parameters
 
-| Parámetro | Uso | Valor predeterminado |
+| Parameter | Purpose | Default |
 |---|---|---|
-| `-Cidr` | Red IPv4 que se va a reconciliar | `192.0.2.0/24` |
-| `-NamePrefix` | Prefijo para los nombres sugeridos | `HOST` |
-| `-IpmanPath` | Libro IPAM/IPMAN de entrada | `.\ipman.xlsx` |
-| `-BackupPath` | Matriz de respaldos | `.\ServidoresRespaldos.xlsx` |
-| `-OutputPath` | Reporte principal | `.\Reporte-VLAN.xlsx` |
-| `-IpmanOutputPath` | Copia de IPAM/IPMAN con propuestas | `.\IPMAN-actualizado.xls` |
-| `-VCenterA`, `-VCenterB` | Servidores vCenter | Vacío |
-| `-VCenterMethod` | Metodo `Rest` o `PowerCLI` | `Rest` |
-| `-FortiGateBaseUri` | URL base de FortiGate | Vacío |
-| `-FortiGateVdom` | VDOM consultado | `root` |
-| `-PaloAltoBaseUri` | URL base de Palo Alto | Vacío |
-| `-PaloAltoVsys` | VSYS consultado | `vsys1` |
-| `-RefreshPing` | Ignora la caché y repite la medición | Desactivado |
-| `-StopOnSourceError` | Detiene la corrida si falla una fuente | Desactivado |
-| `-CsvOnly` | Genera CSV en vez de automatizar Excel | Desactivado |
+| `-Cidr` | IPv4 network to reconcile | `192.0.2.0/24` |
+| `-NamePrefix` | Prefix used in suggested names | `HOST` |
+| `-IpmanPath` | Source IPAM/IPMAN workbook | `.\ipman.xlsx` |
+| `-BackupPath` | Backup inventory workbook | `.\ServidoresRespaldos.xlsx` |
+| `-OutputPath` | Main reconciliation report | `.\Reporte-VLAN.xlsx` |
+| `-IpmanOutputPath` | IPAM/IPMAN copy containing suggestions | `.\IPMAN-actualizado.xls` |
+| `-VCenterA`, `-VCenterB` | vCenter servers | Empty |
+| `-VCenterMethod` | `Rest` or `PowerCLI` integration | `Rest` |
+| `-FortiGateBaseUri` | FortiGate base URL | Empty |
+| `-FortiGateVdom` | FortiGate VDOM to query | `root` |
+| `-PaloAltoBaseUri` | Palo Alto base URL | Empty |
+| `-PaloAltoVsys` | Palo Alto VSYS to query | `vsys1` |
+| `-RefreshPing` | Ignores cached ping data and runs a new check | Disabled |
+| `-StopOnSourceError` | Stops execution when any source fails | Disabled |
+| `-CsvOnly` | Generates CSV instead of automating Excel | Disabled |
 
-Cada fuente opcional dispone de un interruptor `-Skip...`, por ejemplo `-SkipVCenter`, `-SkipFortiGate`, `-SkipPaloAlto`, `-SkipPing`, `-SkipIpman` y `-SkipBackup`.
+Optional sources can be disabled with `-SkipVCenter`, `-SkipFortiGate`, `-SkipPaloAlto`, `-SkipPing`, `-SkipIpman`, or `-SkipBackup`.
 
-## Formatos de entrada
+## Input Formats
 
-`-IpmanPath` acepta el libro IPAM/IPMAN usado como fuente de nombres y ocupación. El script conserva metadatos de las celdas editables para producir una copia actualizada sin alterar el archivo original.
+`-IpmanPath` accepts the IPAM/IPMAN workbook used as the source of current names and address assignments. The script preserves metadata for editable cells so it can produce an updated copy without altering the original workbook.
 
-`-BackupPath` debe apuntar a una matriz `.xlsx` con columnas equivalentes a:
+`-BackupPath` must reference an `.xlsx` matrix containing columns equivalent to:
 
 ```text
 Nombre Servidor
 IP Servidor
 ```
 
-Los encabezados y datos reales pueden permanecer fuera del repositorio; `.gitignore` excluye libros Excel, CSV, cachés y reportes generados.
+These column names mean `Server Name` and `Server IP`. Production workbooks and generated data can remain outside the repository; `.gitignore` excludes Excel workbooks, CSV files, cached results, and generated reports.
 
-## Salidas
+## Outputs
 
-La matriz principal mantiene una fila por dirección IP e incluye estas áreas:
+The primary matrix contains one row per IP address and groups data into the following areas. Column names are shown exactly as generated by the script.
 
-| Area | Columnas |
+| Area | Generated columns |
 |---|---|
-| Red | `Estado`, `IP` |
+| Network | `Estado`, `IP` |
 | vCenter | `Antes VCENTER`, `Despues VCENTER`, `Cual VCENTER` |
-| Respaldos | `VeeamBackup` |
+| Backups | `VeeamBackup` |
 | FortiGate | `Antes FP`, `Despues FP` |
 | Palo Alto | `Antes FDC`, `Despues FDC` |
 | IPAM/IPMAN | `IPMAN Actual`, `IPMAN Esperado` |
-| Revisión | `Comentarios` |
+| Review notes | `Comentarios` |
 
-Ejemplo simplificado con datos reservados para documentación:
+Simplified example using documentation-only addresses:
 
 | Estado | IP | Antes VCENTER | Despues VCENTER | VeeamBackup | IPMAN Esperado |
 |---|---|---|---|---|---|
@@ -162,74 +162,76 @@ Ejemplo simplificado con datos reservados para documentación:
 | `NO LISTADA` | `192.0.2.20` | `LEGACY_App` | `ELIMINAR` | `-` | `-` |
 | `ACTIVADO` | `192.0.2.30` | `FISICO` | `FISICO` | `NO` | `DMZ_PENDIENTE_192.0.2.30` |
 
-### Interpretación de estados
+### Status Reference
 
-| Valor | Significado |
+The output values remain in Spanish because they are the literal values produced by the current script.
+
+| Value | Meaning |
 |---|---|
-| `ACTIVADO` | La IP respondió al ping ejecutado o almacenado en caché. |
-| `NO LISTADA` | La IP no respondió; no implica por sí sola que el activo deba eliminarse. |
-| `NO EXISTE` | No se encontró un objeto esperado en esa fuente. |
-| `ELIMINAR` | Existe un objeto, pero la IP no respondió; requiere validación humana. |
-| `PENDIENTE ERROR` | La fuente no pudo consultarse y su resultado no debe interpretarse como ausencia. |
-| `FISICO` | Hay conectividad, pero no se encontró una VM correspondiente en vCenter. |
+| `ACTIVADO` | The IP responded to the current or cached ping check. |
+| `NO LISTADA` | The IP did not respond; this alone is not sufficient evidence for deletion. |
+| `NO EXISTE` | An expected object was not found in that source. |
+| `ELIMINAR` | An object exists but the IP did not respond; human validation is required. |
+| `PENDIENTE ERROR` | The source could not be queried and must not be interpreted as an absence. |
+| `FISICO` | The IP is reachable, but no corresponding virtual machine was found in vCenter. |
 
-Todas las propuestas son recomendaciones. La decisión final debe considerar mantenimiento, ICMP bloqueado, activos apagados y excepciones operativas.
+All proposed actions are recommendations. Final decisions should account for maintenance windows, blocked ICMP traffic, powered-off systems, and documented operational exceptions.
 
-### Copia IPAM/IPMAN
+### Updated IPAM/IPMAN Copy
 
-`-IpmanOutputPath` crea un segundo libro con el formato del archivo de entrada y reemplaza únicamente las celdas de nombre para las que existe una propuesta. No modifica filas cuyo valor actual sea `NO EXISTE`, `-` o `PENDIENTE ERROR`; esos casos requieren revisión manual. Cuando `Despues FP` o `Despues FDC` indica `ELIMINAR`, la copia deja vacía la celda del nombre para proponer que la IP sea liberada.
+`-IpmanOutputPath` creates a second workbook based on the input file and replaces only name cells for which a suggestion exists. Rows with a current value of `NO EXISTE`, `-`, or `PENDIENTE ERROR` are left unchanged because they require manual review. When `Despues FP` or `Despues FDC` is `ELIMINAR`, the copied workbook clears the name cell to suggest releasing the address.
 
-## Normalización de nombres
+## Name Normalization
 
-Cuando hay conectividad y existe un nombre anterior, el formato sugerido es:
+When an address is reachable and an existing name is available, the suggested format is:
 
 ```text
-PREFIJO_NombreLimpio_IP
+PREFIX_CleanName_IP
 ```
 
-Por ejemplo:
+For example:
 
 ```text
 HSRV_WebPortal -> DMZ_WebPortal_192.0.2.10
 PROD_App_Usuarios_B_192.0.2.71 -> DMZ_AppUsuariosB_192.0.2.71
 ```
 
-La normalización elimina prefijos heredados iniciales como `PROD`, `HSRV`, `HSG` o `HSNG`, descarta la IP antigua al final del nombre y limpia separadores internos. En los firewalls, los objetos generales como `all`, `VLAN_XXX` o `FABRIC_DEVICE` se descartan cuando existe una coincidencia más específica.
+Normalization removes leading legacy prefixes such as `PROD`, `HSRV`, `HSG`, or `HSNG`, strips an old trailing IP address, and removes internal separators from the base name. Generic firewall objects such as `all`, `VLAN_XXX`, or `FABRIC_DEVICE` are ignored when a more specific match is available.
 
-## Caché de ping
+## Ping Cache
 
-La primera ejecución guarda el resultado en `.cache` y las siguientes corridas para la misma VLAN pueden reutilizarlo:
+The first run stores ping results under `.cache`. Later executions for the same VLAN can reuse them:
 
 ```text
 .\.cache\ping-192.0.2.0_24.csv
 ```
 
-Para actualizar la medición:
+Run a fresh connectivity check with:
 
 ```powershell
 .\Invoke-VlanInventory.ps1 -Cidr "192.0.2.0/24" -RefreshPing
 ```
 
-También se puede indicar una ruta concreta con `-PingCachePath`.
+A custom cache file can also be selected with `-PingCachePath`.
 
-## Operación ante errores
+## Partial Failure Handling
 
-Por defecto, una fuente fallida no invalida todo el reporte. Sus columnas se marcan como `PENDIENTE ERROR` y las demás fuentes siguen procesándose. Para exigir una corrida completamente exitosa:
+By default, one failed source does not invalidate the entire report. Its columns are marked as `PENDIENTE ERROR`, while the remaining sources continue processing. To require every enabled source to succeed:
 
 ```powershell
 .\Invoke-VlanInventory.ps1 -Cidr "192.0.2.0/24" -StopOnSourceError
 ```
 
-Si una consulta HTTPS es bloqueada por antivirus, proxy, EDR o inspección TLS, consulta [Bloqueos por antivirus, proxy o certificado HTTPS](./SOLUCION-ANTIVIRUS-CERTIFICADO.md).
+If HTTPS requests are blocked by antivirus software, a proxy, EDR, or TLS inspection, see [Antivirus, proxy, and HTTPS certificate troubleshooting](./SOLUCION-ANTIVIRUS-CERTIFICADO.md).
 
-## Seguridad
+## Security
 
-- No guardes contraseñas, API keys, tokens, exportaciones reales ni reportes en Git.
-- Usa identidades de solo lectura y limita sus `trusted hosts` cuando la plataforma lo permita.
-- Rota inmediatamente cualquier secreto expuesto por consola, capturas, commits o mensajes.
-- Revisa [SECURITY.md](./SECURITY.md) antes de publicar ejemplos o reportar una vulnerabilidad.
+- Never commit passwords, API keys, tokens, production exports, or generated reports.
+- Use read-only identities and restrict their trusted source hosts whenever the platform supports it.
+- Rotate any secret exposed in a terminal, screenshot, commit, log, or message.
+- Review [SECURITY.md](./SECURITY.md) before publishing examples or reporting a vulnerability.
 
-## Estructura del proyecto
+## Project Structure
 
 ```text
 .
@@ -241,9 +243,9 @@ Si una consulta HTTPS es bloqueada por antivirus, proxy, EDR o inspección TLS, 
 `-- SOLUCION-ANTIVIRUS-CERTIFICADO.md
 ```
 
-## Validación local
+## Local Validation
 
-La misma comprobación sintáctica que ejecuta GitHub Actions puede lanzarse con Windows PowerShell:
+Run the same syntax check used by GitHub Actions with Windows PowerShell:
 
 ```powershell
 $tokens = $null
@@ -256,6 +258,6 @@ $parseErrors = $null
 if ($parseErrors.Count -gt 0) { $parseErrors; exit 1 }
 ```
 
-## Autor
+## Author
 
-Desarrollado por **Anibal Macas** como herramienta de apoyo para inventario, conciliación y limpieza controlada de infraestructura de red.
+Developed by **Anibal Macas** as an operational tool for infrastructure inventory, reconciliation, and controlled cleanup planning.

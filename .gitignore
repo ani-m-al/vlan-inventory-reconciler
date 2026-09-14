@@ -1,8 +1,29 @@
+# Caché y archivos temporales
 .cache/
+*.log
+*.tmp
+~$*
+
+# Libros de entrada y reportes generados
 *.xls
 *.xlsx
 *.xlsm
 *.csv
-Reporte-*.xlsx
+Reporte-*
+IPMAN-actualizado*
 test-*.csv
-*.log
+
+# Secretos y configuración local
+.env
+.env.*
+!.env.example
+.secrets/
+*.secret
+*.key
+*.pem
+
+# Archivos del sistema y del editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

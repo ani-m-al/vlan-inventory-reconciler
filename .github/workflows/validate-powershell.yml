@@ -1,0 +1,45 @@
+name: PowerShell validation
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  syntax:
+    name: Windows PowerShell 5.1 syntax
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Parse Invoke-VlanInventory.ps1
+        shell: powershell
+        run: |
+          $tokens = $null
+          $parseErrors = $null
+          $scriptPath = (Resolve-Path '.\Invoke-VlanInventory.ps1').Path
+
+          [void] [System.Management.Automation.Language.Parser]::ParseFile(
+            $scriptPath,
+            [ref] $tokens,
+            [ref] $parseErrors
+          )
+
+          if ($parseErrors.Count -gt 0) {
+            $parseErrors | ForEach-Object {
+              Write-Error ("{0}:{1}:{2} {3}" -f `
+                $scriptPath,
+                $_.Extent.StartLineNumber,
+                $_.Extent.StartColumnNumber,
+                $_.Message)
+            }
+            exit 1
+          }
+
+          Write-Host 'PowerShell syntax is valid.'
